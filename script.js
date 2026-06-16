@@ -106,6 +106,7 @@ function createLastResultPayload(result) {
     tags,
     recommendedHeroes: Array.isArray(archetype.heroes) ? archetype.heroes.slice() : [],
     subRoleRecommendedHeroes: [],
+    resultCopy,
   };
 }
 
@@ -182,6 +183,7 @@ function hydrateSavedResult(savedResult) {
     matchPercent: savedResult.mainRoleScore,
     secondaryMatchPercent: savedResult.subRoleScore,
     archetype,
+    resultCopy: savedResult.resultCopy || getResultCopy(savedResult.mainRole, savedResult.archetype),
   };
 }
 
@@ -353,7 +355,7 @@ function renderResult() {
   } = state.result;
   const position = APP_DATA.lanePosition[mainLane];
   const fullTitle = `${position}——${archetype.name}`;
-  const resultCopy = getResultCopy(mainLane, archetype.name);
+  const resultCopy = getResultCopy(mainLane, archetype.name) || state.result.resultCopy;
 
   $("resultLane").textContent = mainLane;
   $("resultTitle").textContent = fullTitle;
@@ -440,11 +442,41 @@ function renderHeroDetails(heroDetails = [], fallbackHeroes = []) {
   }
 
   details.forEach((hero) => {
+    const heroDetail = normalizeHeroDetail(hero);
     const item = document.createElement("article");
     item.className = "hero-detail-item";
-    item.innerHTML = `<strong>${escapeHtml(hero.name)}</strong><p>${formatInlineMarkdown(hero.text)}</p>`;
+    item.innerHTML = `<strong>${escapeHtml(heroDetail.name)}</strong><p>${formatInlineMarkdown(heroDetail.text)}</p>`;
     container.appendChild(item);
   });
+}
+
+function normalizeHeroDetail(hero) {
+  const detail = {
+    name: hero?.name || "",
+    text: hero?.text || "",
+  };
+  const heroNames = getKnownHeroNames();
+  const fullName = heroNames.find((candidate) => {
+    if (!candidate.startsWith(detail.name) || candidate === detail.name) return false;
+    const suffix = candidate.slice(detail.name.length);
+    return suffix && detail.text.startsWith(`${suffix}：`);
+  });
+
+  if (!fullName) return detail;
+  return {
+    name: fullName,
+    text: detail.text.slice(`${fullName.slice(detail.name.length)}：`.length),
+  };
+}
+
+function getKnownHeroNames() {
+  const heroNames = new Set(Object.keys(APP_DATA.heroDescriptions || {}));
+  Object.values(APP_DATA.archetypes || {}).forEach((archetypes) => {
+    archetypes.forEach((archetype) => {
+      (archetype.heroes || []).forEach((hero) => heroNames.add(hero));
+    });
+  });
+  return [...heroNames].sort((a, b) => [...b].length - [...a].length);
 }
 
 function escapeHtml(value) {
