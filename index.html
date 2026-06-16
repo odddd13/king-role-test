@@ -11,7 +11,7 @@
       <section id="startView" class="view start-view active">
         <p class="brand-line">非官方娱乐测试</p>
         <h1>你适合在王者荣耀里玩什么分路？</h1>
-        <p class="subtitle">15 道题，测出你的分路定位、人格原型和推荐英雄</p>
+        <p class="subtitle">20 道题，测出你的分路定位、人格原型和推荐英雄</p>
         <p class="disclaimer">
           本测试为粉丝自制娱乐项目，与《王者荣耀》及腾讯无关，结果仅供参考。
         </p>
@@ -20,7 +20,7 @@
 
       <section id="quizView" class="view quiz-view">
         <div class="quiz-top">
-          <span id="progressText">第 1 / 15 题</span>
+          <span id="progressText">第 1 / 20 题</span>
           <div class="progress-track">
             <div id="progressFill" class="progress-fill"></div>
           </div>
@@ -41,6 +41,15 @@
           <h2 id="resultLane"></h2>
           <h3 id="resultTitle"></h3>
           <div id="resultMatch" class="match-pill"></div>
+          <section id="secondaryLaneSection" class="secondary-lane-card" hidden>
+            <span>副分路</span>
+            <strong id="secondaryLaneName"></strong>
+            <em id="secondaryLaneMatch"></em>
+          </section>
+          <section class="result-heroes">
+            <h4>推荐英雄</h4>
+            <ul id="heroList" class="hero-list"></ul>
+          </section>
           <p id="resultSummary" class="result-summary"></p>
           <div id="keywordList" class="keyword-row"></div>
           <button id="saveImageButton" class="primary-button" type="button">保存结果图</button>
@@ -51,37 +60,22 @@
         </button>
 
         <article id="reportPanel" class="report-panel" hidden>
+          <p class="report-label">完整报告</p>
           <h2 id="reportTitle"></h2>
-          <section class="radar-section">
-            <h3>你的七维画像</h3>
-            <canvas id="radarCanvas" width="420" height="360" aria-label="七维雷达图"></canvas>
-          </section>
-          <section>
-            <h3>人格详情</h3>
-            <p id="detailText"></p>
-          </section>
-          <section>
-            <h3>打法标签</h3>
-            <div class="tag-list">
-              <span id="primaryPlaystyle"></span>
-              <span id="secondaryPlaystyle"></span>
+          <section class="report-summary-grid">
+            <div>
+              <span>主分路</span>
+              <strong id="reportLane"></strong>
+            </div>
+            <div>
+              <span>人格原型</span>
+              <strong id="reportArchetype"></strong>
             </div>
           </section>
-          <section>
-            <h3>完整测试报告</h3>
-            <div id="fullReport"></div>
+          <section class="radar-section">
+            <h3>你的八维画像</h3>
+            <canvas id="radarCanvas" width="420" height="360" aria-label="八维雷达图"></canvas>
           </section>
-          <section>
-            <h3>推荐英雄</h3>
-            <ul id="heroList" class="hero-list"></ul>
-          </section>
-          <section id="secondaryLaneSection" class="secondary-lane" hidden>
-            <h3>副分路倾向</h3>
-            <p id="secondaryLaneText"></p>
-          </section>
-          <p class="disclaimer report-disclaimer">
-            本测试为粉丝自制娱乐项目，与《王者荣耀》及腾讯无关，结果仅供参考。英雄推荐主要参考你的打法风格与团队定位，实际选择也可能受到外观、人设、手感和版本环境影响。
-          </p>
           <button id="restartButton" class="secondary-button wide-button" type="button">
             重新测试
           </button>

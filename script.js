@@ -34,7 +34,7 @@ function renderQuestion() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `option-button${selected === index ? " selected" : ""}`;
-    button.innerHTML = `<span class="option-letter">${String.fromCharCode(65 + index)}</span><span>${option.text}</span>`;
+    button.innerHTML = `<span class="option-letter">${option.letter}</span><span>${option.text}</span>`;
     button.addEventListener("click", () => {
       state.answers[state.currentQuestion] = index;
       renderQuestion();
@@ -71,75 +71,123 @@ function goToPreviousQuestion() {
 }
 
 function calculateResult() {
-  const dimensionScores = Object.fromEntries(APP_DATA.dimensions.map((dimension) => [dimension.id, 0]));
+  const rawScores = Object.fromEntries(APP_DATA.dimensions.map((dimension) => [dimension.id, 0]));
+  const maxScores = calculateDimensionMaxScores();
 
   state.answers.forEach((answerIndex, questionIndex) => {
     const option = APP_DATA.questions[questionIndex].options[answerIndex];
     Object.entries(option.scores).forEach(([dimensionId, score]) => {
-      dimensionScores[dimensionId] += score;
+      rawScores[dimensionId] += score;
     });
   });
+
+  const normalizedScores = Object.fromEntries(
+    APP_DATA.dimensions.map((dimension) => [
+      dimension.id,
+      maxScores[dimension.id] ? rawScores[dimension.id] / maxScores[dimension.id] : 0,
+    ]),
+  );
 
   const laneScores = Object.entries(APP_DATA.laneWeights)
     .map(([lane, weights]) => {
       const score = Object.entries(weights).reduce((sum, [dimensionId, weight]) => {
-        return sum + (dimensionScores[dimensionId] || 0) * weight;
+        return sum + (normalizedScores[dimensionId] || 0) * weight;
       }, 0);
-      return { lane, score };
+      const max = Object.values(weights).reduce((sum, weight) => sum + weight, 0);
+      return { lane, score, percent: displayMatchPercent(score / max) };
     })
     .sort((a, b) => b.score - a.score);
 
-  const topScore = laneScores[0].score || 1;
-  const mainLane = laneScores[0].lane;
-  const secondLane = laneScores[1];
-  const secondaryLane = (topScore - secondLane.score) / topScore <= 0.15 ? secondLane.lane : null;
+  const first = laneScores[0];
+  const second = laneScores[1];
+  const secondaryLane = (first.score - second.score) / first.score <= 0.15 ? second.lane : null;
+  const secondaryMatchPercent = secondaryLane ? second.percent : null;
 
   return {
-    dimensionScores,
+    rawScores,
+    maxScores,
+    normalizedScores,
     laneScores,
-    mainLane,
+    mainLane: first.lane,
     secondaryLane,
-    matchPercent: Math.round((laneScores[0].score / topScore) * 88),
-    archetype: findBestArchetype(mainLane, dimensionScores),
+    matchPercent: first.percent,
+    secondaryMatchPercent,
+    archetype: findBestArchetype(first.lane, normalizedScores),
   };
 }
 
-function findBestArchetype(lane, dimensionScores) {
-  const archetypes = APP_DATA.archetypes[lane];
+function calculateDimensionMaxScores() {
+  const maxScores = Object.fromEntries(APP_DATA.dimensions.map((dimension) => [dimension.id, 0]));
+
+  APP_DATA.questions.forEach((question) => {
+    APP_DATA.dimensions.forEach((dimension) => {
+      const optionMax = Math.max(...question.options.map((option) => option.scores[dimension.id] || 0));
+      maxScores[dimension.id] += optionMax;
+    });
+  });
+
+  return maxScores;
+}
+
+function displayMatchPercent(ratio) {
+  return Math.round(Math.min(96, Math.max(70, 70 + ratio * 26)));
+}
+
+function findBestArchetype(lane, normalizedScores) {
+  const archetypes = APP_DATA.archetypes[lane] || [];
+  if (!archetypes.length) {
+    return {
+      name: "待确认原型",
+      summary: "当前分路已计算完成，但该分路的人格原型还需要补充。",
+      keywords: ["待确认"],
+      heroes: [],
+      profile: {},
+    };
+  }
+
   return archetypes
     .map((archetype) => {
-      const score = Object.entries(archetype.profile).reduce((sum, [dimensionId, weight]) => {
-        return sum + (dimensionScores[dimensionId] || 0) * weight;
-      }, 0);
-      return { ...archetype, fitScore: score };
+      const profile = archetype.profile || {};
+      const highScore = sumProfile(profile.high, normalizedScores, 3);
+      const midScore = sumProfile(profile.mid, normalizedScores, 1.5);
+      const lowScore = sumLowProfile(profile.low, normalizedScores, 2.5);
+      return { ...archetype, fitScore: highScore + midScore + lowScore };
     })
     .sort((a, b) => b.fitScore - a.fitScore)[0];
 }
 
+function sumProfile(dimensionIds = [], scores, weight) {
+  return dimensionIds.reduce((sum, dimensionId) => sum + (scores[dimensionId] || 0) * weight, 0);
+}
+
+function sumLowProfile(dimensionIds = [], scores, weight) {
+  return dimensionIds.reduce((sum, dimensionId) => sum + (1 - (scores[dimensionId] || 0)) * weight, 0);
+}
+
 function renderResult() {
-  const { mainLane, secondaryLane, matchPercent, archetype, dimensionScores } = state.result;
+  const {
+    mainLane,
+    secondaryLane,
+    matchPercent,
+    secondaryMatchPercent,
+    archetype,
+    normalizedScores,
+  } = state.result;
   const position = APP_DATA.lanePosition[mainLane];
   const fullTitle = `${position}——${archetype.name}`;
-  const mainStyle = safeText(archetype.mainStyle, "待补充");
-  const secondaryStyle = safeText(archetype.secondaryStyle, "待补充");
 
   $("resultLane").textContent = mainLane;
   $("resultTitle").textContent = fullTitle;
   $("resultMatch").textContent = `匹配度 ${matchPercent}%`;
   $("resultSummary").textContent = archetype.summary;
-  renderKeywords(archetype.keywords);
-
   $("reportTitle").textContent = `${mainLane}｜${fullTitle}`;
-  $("detailText").textContent = archetype.report;
-  $("primaryPlaystyle").textContent = `主打法：${mainStyle}`;
-  $("secondaryPlaystyle").textContent = `辅助打法：${secondaryStyle}`;
-  $("fullReport").innerHTML = buildFullReport(mainLane, position, archetype, mainStyle, secondaryStyle)
-    .map((paragraph) => `<p>${paragraph}</p>`)
-    .join("");
+  $("reportLane").textContent = mainLane;
+  $("reportArchetype").textContent = archetype.name;
 
+  renderKeywords(archetype.keywords);
   renderHeroes(archetype.heroes);
-  renderSecondaryLane(secondaryLane);
-  drawRadar(dimensionScores);
+  renderSecondaryLane(secondaryLane, secondaryMatchPercent);
+  drawRadar(normalizedScores);
 
   state.reportOpen = false;
   $("reportPanel").hidden = true;
@@ -162,12 +210,12 @@ function renderHeroes(heroes) {
   $("heroList").innerHTML = "";
   heroes.forEach((hero) => {
     const item = document.createElement("li");
-    item.innerHTML = `<strong>${hero}</strong><span>${APP_DATA.heroDescriptions[hero] || "适合你的打法风格与团队定位。"}</span>`;
+    item.innerHTML = `<strong>${hero}</strong><span>${APP_DATA.heroDescriptions[hero] || "适合你的分路定位与人格原型。"}</span>`;
     $("heroList").appendChild(item);
   });
 }
 
-function renderSecondaryLane(secondaryLane) {
+function renderSecondaryLane(secondaryLane, secondaryMatchPercent) {
   const section = $("secondaryLaneSection");
   if (!secondaryLane) {
     section.hidden = true;
@@ -175,22 +223,8 @@ function renderSecondaryLane(secondaryLane) {
   }
 
   section.hidden = false;
-  $("secondaryLaneText").textContent = `你的副分路倾向是 ${secondaryLane}。如果你想换一种节奏，也可以从这个方向尝试。`;
-}
-
-function buildFullReport(lane, position, archetype, mainStyle, secondaryStyle) {
-  return [
-    `从你的答题画像看，${archetype.report}`,
-    `这类人格放在团队里，通常不是只看自己舒服不舒服，而是会不断判断“我现在做什么，能让整体更顺”。你会在自己的安全感、责任感和发挥空间之间找平衡，这也是你容易被队友依赖的地方。`,
-    `对应到王者荣耀里，你的主分路是${lane}，定位更接近「${position}」。这不只是一个游戏位置，也代表你在团队中的自然分工：你习惯用自己的方式影响局面，而不是完全等待别人安排。`,
-    `你的主打法是「${mainStyle}」，辅助打法是「${secondaryStyle}」。前者说明你最稳定的发力方式，后者说明你在局势变化时可以补上的第二种价值。`,
-    `整体来说，你适合${lane}，不是因为某个单一偏好，而是因为你的决策方式、压力反应和团队位置感共同指向了这个方向。英雄推荐只参考打法风格与团队定位，实际选择还会受到外观、人设、手感和版本环境影响。`,
-  ];
-}
-
-function safeText(value, fallback) {
-  if (value === undefined || value === null || value === "") return fallback;
-  return value;
+  $("secondaryLaneName").textContent = secondaryLane;
+  $("secondaryLaneMatch").textContent = `匹配度 ${secondaryMatchPercent}%`;
 }
 
 function toggleReport() {
@@ -198,7 +232,7 @@ function toggleReport() {
   $("reportPanel").hidden = !state.reportOpen;
   $("toggleReportButton").textContent = state.reportOpen ? "收起完整报告" : "展开完整报告";
   if (state.reportOpen) {
-    setTimeout(() => drawRadar(state.result.dimensionScores), 0);
+    setTimeout(() => drawRadar(state.result.normalizedScores), 0);
   }
 }
 
@@ -220,7 +254,6 @@ function drawRadar(scores) {
   const centerY = height / 2;
   const radius = 135;
   const dimensions = APP_DATA.dimensions;
-  const maxScore = Math.max(...Object.values(scores), 1);
 
   ctx.clearRect(0, 0, width, height);
   ctx.lineWidth = 1;
@@ -250,12 +283,12 @@ function drawRadar(scores) {
 
     const label = radarPoint(index, dimensions.length, radius + 30, centerX, centerY);
     ctx.fillStyle = "#31415f";
-    ctx.fillText(dimension.short, label.x, label.y);
+    ctx.fillText(dimension.short || dimension.name || dimension.id, label.x, label.y);
   });
 
   ctx.beginPath();
   dimensions.forEach((dimension, index) => {
-    const valueRadius = radius * ((scores[dimension.id] || 0) / maxScore);
+    const valueRadius = radius * Math.min(scores[dimension.id] || 0, 1);
     const point = radarPoint(index, dimensions.length, valueRadius, centerX, centerY);
     if (index === 0) ctx.moveTo(point.x, point.y);
     else ctx.lineTo(point.x, point.y);
@@ -283,8 +316,9 @@ function saveResultImage() {
   canvas.width = 900;
   canvas.height = 1200;
   const ctx = canvas.getContext("2d");
-  const { mainLane, matchPercent, archetype } = state.result;
+  const { mainLane, secondaryLane, matchPercent, secondaryMatchPercent, archetype } = state.result;
   const title = `${APP_DATA.lanePosition[mainLane]}——${archetype.name}`;
+  const heroText = archetype.heroes.length ? archetype.heroes.join(" / ") : "待补充";
 
   ctx.fillStyle = "#f6f1e8";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -308,8 +342,9 @@ function saveResultImage() {
   ctx.fillStyle = "#53627c";
   ctx.font = "28px sans-serif";
   const keywords = Array.isArray(archetype.keywords) ? archetype.keywords.join(" / ") : archetype.keywords;
-  ctx.fillText(`关键词：${keywords}`, 72, 1020);
-  ctx.fillText("英雄推荐仅参考打法风格与团队定位", 72, 1080);
+  ctx.fillText(`关键词：${keywords}`, 72, 980);
+  ctx.fillText(`推荐英雄：${heroText}`, 72, 1040);
+  if (secondaryLane) ctx.fillText(`副分路：${secondaryLane} ${secondaryMatchPercent}%`, 72, 1100);
 
   const link = document.createElement("a");
   link.download = "king-role-result.png";
