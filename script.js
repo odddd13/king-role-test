@@ -1,14 +1,17 @@
-const state = {
+﻿const state = {
   currentQuestion: 0,
   answers: Array(APP_DATA.questions.length).fill(null),
   result: null,
   reportOpen: false,
 };
 
+const LAST_RESULT_KEY = "king_role_test_last_result";
+
 const $ = (id) => document.getElementById(id);
 
 const views = {
   start: $("startView"),
+  instruction: $("instructionView"),
   quiz: $("quizView"),
   result: $("resultView"),
 };
@@ -17,6 +20,181 @@ function showView(name) {
   Object.values(views).forEach((view) => view.classList.remove("active"));
   views[name].classList.add("active");
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function getLastResult() {
+  try {
+    const raw = localStorage.getItem(LAST_RESULT_KEY);
+    if (!raw) return null;
+    const result = JSON.parse(raw);
+    return isValidLastResult(result) ? result : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function saveLastResult(result) {
+  try {
+    const payload = createLastResultPayload(result);
+    if (!payload) return;
+    localStorage.setItem(LAST_RESULT_KEY, JSON.stringify(payload));
+    renderLastResultCard();
+  } catch (error) {
+    // localStorage may be unavailable in some privacy modes.
+  }
+}
+
+function clearLastResult() {
+  try {
+    localStorage.removeItem(LAST_RESULT_KEY);
+    renderLastResultCard();
+  } catch (error) {
+    // Ignore storage failures so the test remains usable.
+  }
+}
+
+function isValidLastResult(result) {
+  if (!result || typeof result !== "object") return false;
+  const requiredKeys = [
+    "savedAt",
+    "answers",
+    "dimensionScores",
+    "normalizedDimensionScores",
+    "mainRole",
+    "mainRoleScore",
+    "subRole",
+    "subRoleScore",
+    "archetype",
+    "tags",
+    "recommendedHeroes",
+    "subRoleRecommendedHeroes",
+  ];
+
+  const hasRequiredKeys = requiredKeys.every((key) => Object.prototype.hasOwnProperty.call(result, key));
+  if (!hasRequiredKeys) return false;
+  if (Number.isNaN(new Date(result.savedAt).getTime())) return false;
+  if (!Array.isArray(result.answers) || result.answers.length !== APP_DATA.questions.length) return false;
+  if (!Array.isArray(result.tags)) return false;
+  if (!Array.isArray(result.recommendedHeroes)) return false;
+  if (!Array.isArray(result.subRoleRecommendedHeroes)) return false;
+  if (!result.dimensionScores || typeof result.dimensionScores !== "object") return false;
+  if (!result.normalizedDimensionScores || typeof result.normalizedDimensionScores !== "object") return false;
+  if (typeof result.mainRole !== "string" || !result.mainRole) return false;
+  if (typeof result.mainRoleScore !== "number") return false;
+  if (result.subRole !== null && typeof result.subRole !== "string") return false;
+  if (result.subRoleScore !== null && typeof result.subRoleScore !== "number") return false;
+  if (typeof result.archetype !== "string" || !result.archetype) return false;
+  return true;
+}
+
+function createLastResultPayload(result) {
+  if (!result) return null;
+  const archetype = result.archetype || {};
+  const resultCopy = getResultCopy(result.mainLane, archetype.name);
+  const tags = normalizeTags(resultCopy?.keywordsText || archetype.keywords || []);
+
+  return {
+    savedAt: new Date().toISOString(),
+    answers: state.answers.slice(),
+    dimensionScores: { ...result.rawScores },
+    normalizedDimensionScores: { ...result.normalizedScores },
+    mainRole: result.mainLane,
+    mainRoleScore: result.matchPercent,
+    subRole: result.secondaryLane || null,
+    subRoleScore: result.secondaryLane ? result.secondaryMatchPercent : null,
+    archetype: archetype.name,
+    tags,
+    recommendedHeroes: Array.isArray(archetype.heroes) ? archetype.heroes.slice() : [],
+    subRoleRecommendedHeroes: [],
+  };
+}
+
+function normalizeTags(tags) {
+  if (Array.isArray(tags)) return tags.filter(Boolean);
+  return String(tags)
+    .split("/")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function renderLastResultCard() {
+  const result = getLastResult();
+  const card = $("lastResultCard");
+  if (!card) return;
+
+  if (!result) {
+    card.hidden = true;
+    return;
+  }
+
+  $("lastResultMainRole").textContent = result.mainRole;
+  $("lastResultArchetype").textContent = result.archetype;
+  $("lastResultSavedAt").textContent = formatSavedAt(result.savedAt);
+  $("lastResultSubRoleRow").hidden = !result.subRole;
+  $("lastResultSubRole").textContent = result.subRole || "";
+  card.hidden = false;
+}
+
+function formatSavedAt(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function viewLastResult() {
+  const savedResult = getLastResult();
+  if (!savedResult) {
+    renderLastResultCard();
+    return;
+  }
+
+  state.answers = savedResult.answers.slice();
+  state.result = hydrateSavedResult(savedResult);
+  renderResult();
+  showView("result");
+}
+
+function hydrateSavedResult(savedResult) {
+  const fallbackArchetype = {
+    name: savedResult.archetype,
+    summary: "",
+    keywords: savedResult.tags,
+    heroes: savedResult.recommendedHeroes,
+    profile: {},
+  };
+  const storedArchetype = (APP_DATA.archetypes[savedResult.mainRole] || []).find(
+    (item) => item.name === savedResult.archetype,
+  );
+  const archetype = {
+    ...(storedArchetype || fallbackArchetype),
+    name: savedResult.archetype,
+    keywords: savedResult.tags,
+    heroes: savedResult.recommendedHeroes,
+  };
+
+  return {
+    rawScores: savedResult.dimensionScores,
+    normalizedScores: savedResult.normalizedDimensionScores,
+    laneScores: [],
+    mainLane: savedResult.mainRole,
+    secondaryLane: savedResult.subRole,
+    matchPercent: savedResult.mainRoleScore,
+    secondaryMatchPercent: savedResult.subRoleScore,
+    archetype,
+  };
+}
+
+function resetQuizState() {
+  state.currentQuestion = 0;
+  state.answers = Array(APP_DATA.questions.length).fill(null);
+  state.result = null;
+  state.reportOpen = false;
+}
+
+function restartFromHome() {
+  resetQuizState();
+  showView("instruction");
 }
 
 function renderQuestion() {
@@ -55,6 +233,7 @@ function goToNextQuestion() {
 
   if (state.currentQuestion === APP_DATA.questions.length - 1) {
     state.result = calculateResult();
+    saveLastResult(state.result);
     renderResult();
     showView("result");
     return;
@@ -90,18 +269,17 @@ function calculateResult() {
 
   const laneScores = Object.entries(APP_DATA.laneWeights)
     .map(([lane, weights]) => {
-      const score = Object.entries(weights).reduce((sum, [dimensionId, weight]) => {
+      const weightedScore = Object.entries(weights).reduce((sum, [dimensionId, weight]) => {
         return sum + (normalizedScores[dimensionId] || 0) * weight;
       }, 0);
       const max = Object.values(weights).reduce((sum, weight) => sum + weight, 0);
-      return { lane, score, percent: displayMatchPercent(score / max) };
+      const score = max ? weightedScore / max : 0;
+      return { lane, score, percent: displayMatchPercent(score) };
     })
     .sort((a, b) => b.score - a.score);
 
   const first = laneScores[0];
   const second = laneScores[1];
-  const secondaryLane = (first.score - second.score) / first.score <= 0.15 ? second.lane : null;
-  const secondaryMatchPercent = secondaryLane ? second.percent : null;
 
   return {
     rawScores,
@@ -109,9 +287,9 @@ function calculateResult() {
     normalizedScores,
     laneScores,
     mainLane: first.lane,
-    secondaryLane,
+    secondaryLane: second.lane,
     matchPercent: first.percent,
-    secondaryMatchPercent,
+    secondaryMatchPercent: second.percent,
     archetype: findBestArchetype(first.lane, normalizedScores),
   };
 }
@@ -175,23 +353,29 @@ function renderResult() {
   } = state.result;
   const position = APP_DATA.lanePosition[mainLane];
   const fullTitle = `${position}——${archetype.name}`;
+  const resultCopy = getResultCopy(mainLane, archetype.name);
 
   $("resultLane").textContent = mainLane;
   $("resultTitle").textContent = fullTitle;
-  $("resultMatch").textContent = `匹配度 ${matchPercent}%`;
-  $("resultSummary").textContent = archetype.summary;
+  $("resultMatch").textContent = `${matchPercent}%`;
+  $("resultSummary").textContent = resultCopy?.shortComment || archetype.summary;
   $("reportTitle").textContent = `${mainLane}｜${fullTitle}`;
   $("reportLane").textContent = mainLane;
   $("reportArchetype").textContent = archetype.name;
 
-  renderKeywords(archetype.keywords);
+  renderKeywords(resultCopy?.keywordsText || archetype.keywords);
   renderHeroes(archetype.heroes);
   renderSecondaryLane(secondaryLane, secondaryMatchPercent);
+  renderReportCopy(resultCopy, archetype);
   drawRadar(normalizedScores);
 
   state.reportOpen = false;
   $("reportPanel").hidden = true;
   $("toggleReportButton").textContent = "展开完整报告";
+}
+
+function getResultCopy(lane, archetypeName) {
+  return window.RESULT_COPY?.[lane]?.[archetypeName] || null;
 }
 
 function renderKeywords(keywords) {
@@ -215,14 +399,79 @@ function renderHeroes(heroes) {
   });
 }
 
-function renderSecondaryLane(secondaryLane, secondaryMatchPercent) {
-  const section = $("secondaryLaneSection");
-  if (!secondaryLane) {
-    section.hidden = true;
+function renderReportCopy(copy, archetype) {
+  renderParagraphs("personalityDetail", copy?.personality);
+  renderParagraphs("laneFitDetail", copy?.laneFit);
+  renderHeroDetails(copy?.heroes, archetype.heroes);
+  renderParagraphs("playAdvice", copy?.advice);
+}
+
+function renderParagraphs(containerId, paragraphs = []) {
+  const container = $(containerId);
+  container.innerHTML = "";
+  const list = Array.isArray(paragraphs) ? paragraphs : [];
+  if (!list.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "该部分文案还在整理中。";
+    container.appendChild(empty);
     return;
   }
 
-  section.hidden = false;
+  list.forEach((paragraph) => {
+    const item = document.createElement("p");
+    item.innerHTML = formatInlineMarkdown(paragraph);
+    container.appendChild(item);
+  });
+}
+
+function renderHeroDetails(heroDetails = [], fallbackHeroes = []) {
+  const container = $("heroDetailList");
+  container.innerHTML = "";
+  const details = Array.isArray(heroDetails) ? heroDetails : [];
+
+  if (!details.length) {
+    fallbackHeroes.forEach((hero) => {
+      const item = document.createElement("article");
+      item.className = "hero-detail-item";
+      item.innerHTML = `<strong>${escapeHtml(hero)}</strong><p>${formatInlineMarkdown(APP_DATA.heroDescriptions[hero] || "适合你的分路定位与人格原型。")}</p>`;
+      container.appendChild(item);
+    });
+    return;
+  }
+
+  details.forEach((hero) => {
+    const item = document.createElement("article");
+    item.className = "hero-detail-item";
+    item.innerHTML = `<strong>${escapeHtml(hero.name)}</strong><p>${formatInlineMarkdown(hero.text)}</p>`;
+    container.appendChild(item);
+  });
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function formatInlineMarkdown(value) {
+  return escapeHtml(value).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
+function stripMarkdown(value) {
+  return String(value).replace(/\*\*(.+?)\*\*/g, "$1");
+}
+
+function renderSecondaryLane(secondaryLane, secondaryMatchPercent) {
+  const section = $("secondaryLaneSection");
+  section.hidden = !secondaryLane;
+  if (!secondaryLane) {
+    $("secondaryLaneName").textContent = "";
+    $("secondaryLaneMatch").textContent = "";
+    return;
+  }
   $("secondaryLaneName").textContent = secondaryLane;
   $("secondaryLaneMatch").textContent = `匹配度 ${secondaryMatchPercent}%`;
 }
@@ -237,10 +486,7 @@ function toggleReport() {
 }
 
 function restartTest() {
-  state.currentQuestion = 0;
-  state.answers = Array(APP_DATA.questions.length).fill(null);
-  state.result = null;
-  state.reportOpen = false;
+  resetQuizState();
   renderQuestion();
   showView("start");
 }
@@ -248,16 +494,34 @@ function restartTest() {
 function drawRadar(scores) {
   const canvas = $("radarCanvas");
   const ctx = canvas.getContext("2d");
-  const width = canvas.width;
-  const height = canvas.height;
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const radius = 135;
+  drawRadarChart(ctx, scores, {
+    width: canvas.width,
+    height: canvas.height,
+    centerX: canvas.width / 2,
+    centerY: canvas.height / 2,
+    radius: 135,
+    labelOffset: 30,
+    font: "15px sans-serif",
+    clear: true,
+  });
+}
+
+function drawRadarChart(ctx, scores, options) {
+  const {
+    width,
+    height,
+    centerX,
+    centerY,
+    radius,
+    labelOffset,
+    font,
+    clear = false,
+  } = options;
   const dimensions = APP_DATA.dimensions;
 
-  ctx.clearRect(0, 0, width, height);
+  if (clear) ctx.clearRect(0, 0, width, height);
   ctx.lineWidth = 1;
-  ctx.font = "15px sans-serif";
+  ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -281,7 +545,7 @@ function drawRadar(scores) {
     ctx.strokeStyle = "rgba(25, 42, 70, 0.12)";
     ctx.stroke();
 
-    const label = radarPoint(index, dimensions.length, radius + 30, centerX, centerY);
+    const label = radarPoint(index, dimensions.length, radius + labelOffset, centerX, centerY);
     ctx.fillStyle = "#31415f";
     ctx.fillText(dimension.short || dimension.name || dimension.id, label.x, label.y);
   });
@@ -313,38 +577,91 @@ function saveResultImage() {
   if (!state.result) return;
 
   const canvas = document.createElement("canvas");
-  canvas.width = 900;
-  canvas.height = 1200;
+  canvas.width = 1080;
+  canvas.height = 1920;
   const ctx = canvas.getContext("2d");
-  const { mainLane, secondaryLane, matchPercent, secondaryMatchPercent, archetype } = state.result;
+  const {
+    mainLane,
+    secondaryLane,
+    matchPercent,
+    secondaryMatchPercent,
+    archetype,
+    normalizedScores,
+  } = state.result;
+  const resultCopy = getResultCopy(mainLane, archetype.name);
   const title = `${APP_DATA.lanePosition[mainLane]}——${archetype.name}`;
   const heroText = archetype.heroes.length ? archetype.heroes.join(" / ") : "待补充";
+  const keywords = resultCopy?.keywordsText || (Array.isArray(archetype.keywords) ? archetype.keywords.join(" / ") : archetype.keywords);
+  const summary = stripMarkdown(resultCopy?.shortComment || archetype.summary);
 
   ctx.fillStyle = "#f6f1e8";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#1f2a44";
+
+  ctx.fillStyle = "#fffaf3";
+  roundedRect(ctx, 54, 54, 972, 1812, 28);
+  ctx.fill();
+  ctx.strokeStyle = "#ded4c6";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#557a5a";
+  ctx.font = "bold 30px sans-serif";
+  ctx.fillText("非官方娱乐测试", 92, 118);
+
+  ctx.fillStyle = "#24211d";
   ctx.font = "bold 52px sans-serif";
-  ctx.fillText("你适合在王者荣耀里玩", 72, 130);
-  ctx.font = "bold 84px sans-serif";
-  ctx.fillText(mainLane, 72, 240);
+  ctx.fillText("你适合在王者荣耀里玩", 92, 190);
+  ctx.font = "bold 94px sans-serif";
+  ctx.fillText(mainLane, 92, 305);
 
+  ctx.fillStyle = "#b9832f";
   ctx.font = "bold 42px sans-serif";
-  wrapCanvasText(ctx, title, 72, 330, 760, 54);
+  wrapCanvasText(ctx, title, 92, 374, 860, 52, 2);
 
-  ctx.fillStyle = "#2d6a4f";
-  ctx.font = "bold 46px sans-serif";
-  ctx.fillText(`匹配度 ${matchPercent}%`, 72, 500);
+  drawInfoBox(ctx, 92, 500, 426, 118, "主分路匹配度", `${matchPercent}%`, "#ecf1e8", "#557a5a");
+  drawInfoBox(ctx, 562, 500, 374, 118, "副分路", `${secondaryLane} · ${secondaryMatchPercent}%`, "#f3f7f5", "#496d8b");
 
-  ctx.fillStyle = "#1f2a44";
+  ctx.fillStyle = "#24211d";
+  ctx.font = "bold 34px sans-serif";
+  ctx.fillText("你的八维画像", 92, 704);
+  drawRadarChart(ctx, normalizedScores, {
+    width: canvas.width,
+    height: canvas.height,
+    centerX: 540,
+    centerY: 930,
+    radius: 178,
+    labelOffset: 42,
+    font: "26px sans-serif",
+  });
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#716a61";
+  ctx.font = "bold 28px sans-serif";
+  ctx.fillText("推荐英雄", 92, 1198);
+  ctx.fillStyle = "#24211d";
   ctx.font = "34px sans-serif";
-  wrapCanvasText(ctx, archetype.summary, 72, 600, 760, 52);
+  wrapCanvasText(ctx, heroText, 92, 1250, 860, 46, 2);
 
-  ctx.fillStyle = "#53627c";
+  ctx.fillStyle = "#716a61";
+  ctx.font = "bold 28px sans-serif";
+  ctx.fillText("短评", 92, 1392);
+  ctx.fillStyle = "#24211d";
+  ctx.font = "32px sans-serif";
+  wrapCanvasText(ctx, summary, 92, 1444, 860, 48, 5);
+
+  ctx.fillStyle = "#716a61";
+  ctx.font = "bold 28px sans-serif";
+  ctx.fillText("关键词", 92, 1704);
+  ctx.fillStyle = "#594c3d";
   ctx.font = "28px sans-serif";
-  const keywords = Array.isArray(archetype.keywords) ? archetype.keywords.join(" / ") : archetype.keywords;
-  ctx.fillText(`关键词：${keywords}`, 72, 980);
-  ctx.fillText(`推荐英雄：${heroText}`, 72, 1040);
-  if (secondaryLane) ctx.fillText(`副分路：${secondaryLane} ${secondaryMatchPercent}%`, 72, 1100);
+  wrapCanvasText(ctx, keywords, 92, 1752, 860, 40, 2);
+
+  ctx.fillStyle = "#716a61";
+  ctx.font = "24px sans-serif";
+  ctx.fillText("结果反映人格倾向，不代表游戏水平。", 92, 1828);
 
   const link = document.createElement("a");
   link.download = "king-role-result.png";
@@ -352,26 +669,63 @@ function saveResultImage() {
   link.click();
 }
 
-function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+function drawInfoBox(ctx, x, y, width, height, label, value, background, valueColor) {
+  ctx.fillStyle = background;
+  roundedRect(ctx, x, y, width, height, 18);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(113, 106, 97, 0.2)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#716a61";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText(label, x + 24, y + 38);
+  ctx.fillStyle = valueColor;
+  ctx.font = "bold 38px sans-serif";
+  ctx.fillText(value, x + 24, y + 88);
+}
+
+function roundedRect(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+}
+
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = Infinity) {
   const words = text.split("");
   let line = "";
   let currentY = y;
+  let lines = 0;
 
-  words.forEach((word) => {
+  for (const word of words) {
     const testLine = line + word;
     if (ctx.measureText(testLine).width > maxWidth && line) {
       ctx.fillText(line, x, currentY);
+      lines += 1;
+      if (lines >= maxLines) return currentY;
       line = word;
       currentY += lineHeight;
     } else {
       line = testLine;
     }
-  });
+  }
 
-  if (line) ctx.fillText(line, x, currentY);
+  if (line && lines < maxLines) {
+    ctx.fillText(line, x, currentY);
+    lines += 1;
+  }
+  return currentY + (lines ? lineHeight : 0);
 }
 
 $("startButton").addEventListener("click", () => {
+  showView("instruction");
+});
+$("viewLastResultButton").addEventListener("click", viewLastResult);
+$("restartFromHomeButton").addEventListener("click", restartFromHome);
+$("beginQuizButton").addEventListener("click", () => {
   renderQuestion();
   showView("quiz");
 });
@@ -380,5 +734,12 @@ $("nextButton").addEventListener("click", goToNextQuestion);
 $("toggleReportButton").addEventListener("click", toggleReport);
 $("restartButton").addEventListener("click", restartTest);
 $("saveImageButton").addEventListener("click", saveResultImage);
+$("resultWhyButton").addEventListener("click", () => $("resultWhyDialog").showModal());
+$("closeWhyDialogButton").addEventListener("click", () => $("resultWhyDialog").close());
+$("resultWhyDialog").addEventListener("click", (event) => {
+  if (event.target === $("resultWhyDialog")) $("resultWhyDialog").close();
+});
 
 showView("start");
+renderLastResultCard();
+

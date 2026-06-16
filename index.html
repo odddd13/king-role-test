@@ -15,7 +15,39 @@
         <p class="disclaimer">
           本测试为粉丝自制娱乐项目，与《王者荣耀》及腾讯无关，结果仅供参考。
         </p>
-        <button id="startButton" class="primary-button" type="button">开始测试</button>
+        <section id="lastResultCard" class="last-result-card" hidden>
+          <p class="last-result-label">上次测试结果</p>
+          <p>你上次测出的主分路：<strong id="lastResultMainRole"></strong></p>
+          <p>人格原型：<strong id="lastResultArchetype"></strong></p>
+          <p>测试时间：<strong id="lastResultSavedAt"></strong></p>
+          <p id="lastResultSubRoleRow">副分路：<strong id="lastResultSubRole"></strong></p>
+          <div class="last-result-actions">
+            <button id="viewLastResultButton" class="secondary-button" type="button">查看上次结果</button>
+            <button id="restartFromHomeButton" class="primary-button" type="button">重新测试</button>
+          </div>
+        </section>
+        <button id="startButton" class="primary-button" type="button">进入测试</button>
+      </section>
+
+      <section id="instructionView" class="view instruction-view">
+        <p class="brand-line">测试前请先看这里</p>
+        <h1>按真实的你来选</h1>
+        <section class="intro-card" aria-label="你将收获什么">
+          <h2>你将收获什么</h2>
+          <ul class="harvest-list">
+            <li>最适合你的王者荣耀分路</li>
+            <li>适合尝试的推荐英雄</li>
+            <li>可保存分享的结果卡片</li>
+          </ul>
+        </section>
+        <section class="intro-card" aria-label="答题提醒">
+          <h2>答题提醒</h2>
+          <p class="intro-lead">这不是能力测试，也没有标准答案。</p>
+          <p class="intro-note">答题时，无需考虑“哪个更正确”或者“某分路才应该这么做”。</p>
+          <p class="intro-note">只需要选择使你感到最自然、最习惯、最舒适的反应。</p>
+          <p class="intro-foot">测试结果反映的是人格倾向，而不是游戏水平。</p>
+        </section>
+        <button id="beginQuizButton" class="primary-button" type="button">开始答题</button>
       </section>
 
       <section id="quizView" class="view quiz-view">
@@ -40,11 +72,16 @@
           <p class="result-label">你的推荐分路</p>
           <h2 id="resultLane"></h2>
           <h3 id="resultTitle"></h3>
-          <div id="resultMatch" class="match-pill"></div>
-          <section id="secondaryLaneSection" class="secondary-lane-card" hidden>
-            <span>副分路</span>
-            <strong id="secondaryLaneName"></strong>
-            <em id="secondaryLaneMatch"></em>
+          <section class="match-overview" aria-label="分路匹配度">
+            <div class="primary-match">
+              <span>主分路匹配度</span>
+              <strong id="resultMatch"></strong>
+            </div>
+            <div id="secondaryLaneSection" class="secondary-lane-card">
+              <span>副分路</span>
+              <strong id="secondaryLaneName"></strong>
+              <em id="secondaryLaneMatch"></em>
+            </div>
           </section>
           <section class="result-heroes">
             <h4>推荐英雄</h4>
@@ -76,13 +113,54 @@
             <h3>你的八维画像</h3>
             <canvas id="radarCanvas" width="420" height="360" aria-label="八维雷达图"></canvas>
           </section>
+          <section class="report-copy-section">
+            <h3>人格详情</h3>
+            <div id="personalityDetail" class="report-copy"></div>
+          </section>
+          <section class="report-copy-section">
+            <h3>分路适配</h3>
+            <div id="laneFitDetail" class="report-copy"></div>
+          </section>
+          <section class="report-copy-section">
+            <h3>推荐英雄</h3>
+            <div id="heroDetailList" class="report-copy hero-detail-list"></div>
+          </section>
+          <section class="report-copy-section">
+            <h3>打法建议</h3>
+            <div id="playAdvice" class="report-copy"></div>
+          </section>
           <button id="restartButton" class="secondary-button wide-button" type="button">
             重新测试
           </button>
         </article>
+
+        <button id="resultWhyButton" class="why-button" type="button">
+          结果不太符合我的游戏风格，为什么？
+        </button>
       </section>
     </main>
 
+    <dialog id="resultWhyDialog" class="why-dialog">
+      <div class="why-dialog-card">
+        <button id="closeWhyDialogButton" class="dialog-close-button" type="button" aria-label="关闭">
+          ×
+        </button>
+        <p class="result-label">结果说明</p>
+        <h2>为什么结果可能和你的真实游戏风格不完全一致？</h2>
+        <ul>
+          <li><strong>这是人格倾向测试，不是游戏水平测试。</strong>结果更关注你在压力、协作、风险和节奏中的自然倾向，不代表你当前最会玩的分路。</li>
+          <li><strong>游玩时长会影响体感。</strong>如果你某条分路玩得特别久，即使人格更适合另一条路，也可能因为熟练度更高而觉得当前分路更顺手。</li>
+          <li><strong>上手难度会影响结果体验。</strong>有些推荐英雄或分路更符合你的倾向，但需要练习后才会显得贴合。</li>
+          <li><strong>社交关系会改变实际选择。</strong>如果你经常和固定朋友开黑，你的位置可能会被队伍需求影响，比如朋友固定玩射手，你就更常补游走或打野。</li>
+          <li><strong>版本、英雄强度和手感也会影响判断。</strong>版本环境、英雄强度、外观、人设、皮肤手感和个人偏好，都会影响你实际喜欢玩什么。</li>
+          <li><strong>答题状态也会影响结果。</strong>如果答题时想着“正确打法”或期待测出某个分路，结果可能会偏离你的真实习惯。</li>
+        </ul>
+        <p class="why-footnote">本测试为粉丝自制娱乐项目，与《王者荣耀》及腾讯无关，结果仅供参考。</p>
+      </div>
+    </dialog>
+
+    <script src="scoring-config.js"></script>
+    <script src="result-copy.js"></script>
     <script src="data.js"></script>
     <script src="script.js"></script>
   </body>

@@ -50,6 +50,7 @@ button {
 }
 
 .start-view,
+.instruction-view,
 .quiz-view,
 .share-card,
 .report-panel {
@@ -61,6 +62,12 @@ button {
 
 .start-view {
   padding: 34px 24px;
+  text-align: left;
+}
+
+.instruction-view {
+  justify-content: flex-start;
+  padding: 28px 24px;
   text-align: left;
 }
 
@@ -92,6 +99,68 @@ h1 {
   line-height: 1.6;
 }
 
+.intro-card {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid rgba(85, 122, 90, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.intro-card h2 {
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.intro-card p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.harvest-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.harvest-list li {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--panel-strong);
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.harvest-list li::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  vertical-align: 1px;
+}
+
+.intro-lead,
+.intro-foot {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.intro-note {
+  margin-top: 10px !important;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.intro-foot {
+  margin-top: 10px !important;
+}
+
 .primary-button,
 .secondary-button {
   min-height: 46px;
@@ -120,6 +189,43 @@ h1 {
 .start-view .primary-button {
   width: 100%;
   margin-top: 24px;
+}
+
+.instruction-view .primary-button {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.last-result-card {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid rgba(73, 109, 139, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.last-result-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.last-result-card strong {
+  color: var(--ink);
+}
+
+.last-result-label {
+  margin-top: 0 !important;
+  color: var(--blue) !important;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.last-result-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
 }
 
 .quiz-view {
@@ -231,15 +337,39 @@ h1 {
   line-height: 1.35;
 }
 
-.match-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: 999px;
+.match-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.primary-match,
+.secondary-lane-card {
+  min-height: 72px;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.primary-match {
+  border: 1px solid rgba(85, 122, 90, 0.22);
   background: #ecf1e8;
-  color: var(--green);
+}
+
+.primary-match span,
+.secondary-lane-card span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 700;
+}
+
+.primary-match strong {
+  display: block;
+  color: var(--green);
+  font-size: 24px;
+  line-height: 1.2;
 }
 
 .result-summary {
@@ -249,30 +379,22 @@ h1 {
 }
 
 .secondary-lane-card {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  margin: 14px 0 4px;
-  padding: 12px;
   border: 1px solid rgba(73, 109, 139, 0.2);
-  border-radius: 8px;
   background: #f3f7f5;
 }
 
-.secondary-lane-card span {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
 .secondary-lane-card strong {
+  display: block;
   color: var(--blue);
   font-size: 18px;
+  line-height: 1.2;
 }
 
 .secondary-lane-card em {
+  display: block;
+  margin-top: 4px;
   color: var(--green);
+  font-size: 13px;
   font-style: normal;
   font-weight: 700;
 }
@@ -364,6 +486,32 @@ h1 {
   line-height: 1.8;
 }
 
+.report-copy {
+  display: grid;
+  gap: 12px;
+}
+
+.report-copy p {
+  margin: 0;
+}
+
+.hero-detail-list {
+  gap: 10px;
+}
+
+.hero-detail-item {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-strong);
+}
+
+.hero-detail-item strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--blue);
+}
+
 .radar-section {
   text-align: center;
 }
@@ -412,12 +560,90 @@ h1 {
   margin-top: 16px;
 }
 
+.why-button {
+  margin: 16px auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.why-button:hover {
+  color: var(--ink);
+}
+
+.why-dialog {
+  width: min(640px, calc(100% - 28px));
+  max-height: min(760px, calc(100vh - 48px));
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.why-dialog::backdrop {
+  background: rgba(36, 33, 29, 0.38);
+}
+
+.why-dialog-card {
+  position: relative;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.why-dialog-card h2 {
+  margin: 0 36px 16px 0;
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.why-dialog-card ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.why-dialog-card li {
+  color: #332e28;
+  line-height: 1.65;
+}
+
+.why-footnote {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dialog-close-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #ece3d7;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 24px;
+  line-height: 1;
+}
+
 @media (max-width: 520px) {
   .app-shell {
     padding: 14px 12px 28px;
   }
 
   .start-view,
+  .instruction-view,
   .quiz-view,
   .share-card,
   .report-panel {
@@ -428,7 +654,15 @@ h1 {
     font-size: 34px;
   }
 
+  .match-overview {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .quiz-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .last-result-actions {
     grid-template-columns: 1fr;
   }
 
